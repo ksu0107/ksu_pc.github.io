@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PC Builder & Sales Tracker</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f8fafc; }
+    header, footer { background: #1e293b; color: white; padding: 1rem; }
+    main { display: flex; gap: 1rem; padding: 1rem; }
+    aside, section { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 1rem; }
+    aside { flex: 1; }
+    section { flex: 2; }
+    input, button { padding: 0.5rem; margin: 0.2rem 0; border: 1px solid #cbd5e1; border-radius: 4px; }
+    button { cursor: pointer; background: #1e293b; color: white; }
+    .part, .build { border: 1px solid #e2e8f0; padding: 0.5rem; border-radius: 6px; margin-bottom: 0.5rem; background: #f9fafb; }
+    img { max-width: 120px; max-height: 120px; object-fit: cover; border-radius: 4px; display: block; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PC Builder & Sales Tracker</h1>
+    <small>Track builds, parts, costs, and profits easily</small>
+  </header>
+
+  <main>
+    <aside>
+      <h2>Builds</h2>
+      <input type="text" id="newBuildName" placeholder="New build name">
+      <button onclick="createBuild()">Create</button>
+      <div id="buildList"></div>
+    </aside>
+
+    <section>
+      <h2 id="buildTitle">No build selected</h2>
+      <div id="buildDetails"></div>
+    </section>
+  </main>
+
+  <footer>
+    <small>Data stored locally in your browser.</small>
+  </footer>
+
+  <script>
+    let builds = JSON.parse(localStorage.getItem('pc-builder-builds') || '[]');
+    let selectedBuildId = null;
+
+    function save() {
+      localStorage.setItem('pc-builder-builds', JSON.stringify(builds));
+      renderBuilds();
+      renderDetails();
+    }
+
+    function createBuild() {
+      const name = document.getElementById('newBuildName').value.trim();
+      if (!name) return;
+      const build = { id: Date.now(), name, parts: [], sellPrice: '', image: null };
+      builds.unshift(build);
+      selectedBuildId = build.id;
+      document.getElementById('newBuildName').value = '';
+      save();
+    }
+
+    function selectBuild(id) {
+      selectedBuildId = id;
+      renderDetails();
+    }
+
+    function deleteBuild(id) {
+      if (!confirm('Delete this build?')) return;
+      builds = builds.filter(b => b.id !== id);
+      if (selectedBuildId === id) selectedBuildId = null;
+      save();
+    }
+
+    function addPart() {
+      const name = document.getElementById('partName').value.trim();
+      const price = parseFloat(document.getElementById('partPrice').value) || 0;
+      const build = builds.find(b => b.id === selectedBuildId);
+      if (!build) return;
+      if (!name) return alert('Part needs a name');
+      build.parts.push({ id: Date.now(), name, price });
+      clearPartInputs();
+      save();
+    }
+
+    function clearPartInputs() {
+      document.getElementById('partName').value = '';
+      document.getElementById('partPrice').value = '';
+    }
+
+    function removePart(partId) {
+      const build = builds.find(b => b.id === selectedBuildId);
+      if (!build) return;
+      build.parts = build.parts.filter(p => p.id !== partId);
+      save();
+    }
+
+    function updateSellPrice(value) {
+      const build = builds.find(b => b.id === selectedBuildId);
+      if (!build) return;
+      build.sellPrice = value;
+      save();
+    }
+
+    function updateBuildImage(file) {
+      const build = builds.find(b => b.id === selectedBuildId);
+      if (!build || !file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        build.image = reader.result;
+        save();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function totalCost(build) {
+      return build.parts.reduce((acc, p) => acc + (p.price || 0), 0);
+    }
+
+    function profit(build) {
+      return (parseFloat(build.sellPrice) || 0) - totalCost(build);
+    }
+
+    function renderBuilds() {
+      const list = document.getElementById('buildList');
+      list.innerHTML = '';
+      builds.forEach(b => {
+        const div = document.createElement('div');
+        div.className = 'build';
+        div.innerHTML = `<strong>${b.name}</strong><br>Total: $${totalCost(b).toFixed(2)}<br>
+          <button onclick="selectBuild(${b.id})">Select</button>
+          <button onclick="deleteBuild(${b.id})">Delete</button>`;
+        list.appendChild(div);
+      });
+    }
+
+    function renderDetails() {
+      const build = builds.find(b => b.id === selectedBuildId);
+      const details = document.getElementById('buildDetails');
+      const title = document.getElementById('buildTitle');
+      if (!build) {
+        title.innerText = 'No build selected';
+        details.innerHTML = '';
+        return;
+      }
+      title.innerText = build.name;
+
+      let html = `<p>Total cost: $${totalCost(build).toFixed(2)}</p>
+        <label>Sell Price: <input type="number" step="0.01" value="${build.sellPrice}" onchange="updateSellPrice(this.value)"></label>
+        <p>Profit: <strong style="color:${profit(build) < 0 ? 'red' : 'green'}">$${profit(build).toFixed(2)}</strong></p>
+
+        <h3>Final Build Image</h3>
+        <input id="buildImage" type="file" accept="image/*" onchange="updateBuildImage(this.files[0])">
+        ${build.image ? `<img src="${build.image}" alt="Build Image">` : ''}
+
+        <h3>Add Part</h3>
+        <input id="partName" placeholder="Part name">
+        <input id="partPrice" type="number" step="0.01" placeholder="Price">
+        <button onclick="addPart()">Add Part</button>
+
+        <h3>Parts</h3>`;
+
+      build.parts.forEach(p => {
+        html += `<div class="part">
+          <div><strong>${p.name}</strong> - $${p.price.toFixed(2)}</div>
+          <button onclick="removePart(${p.id})">Remove</button>
+        </div>`;
+      });
+
+      details.innerHTML = html;
+    }
+
+    renderBuilds();
+    renderDetails();
+  </script>
+</body>
+</html>
